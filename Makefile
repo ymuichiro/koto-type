@@ -1,9 +1,9 @@
-.PHONY: help run-app run-server test-transcription test-audio-preprocess test-backend-config test-logging-privacy test-noise-eval test-benchmark test-asr-benchmark test-smoke-server test-release-smoke-script test-release-workflow test-user-dictionary test-ending-fidelity test-public-docs test-real-audio-preflight test-real-audio-preflight-unit test-real-audio-capture test-secret-scan typecheck-all test-all build-server build-app build-all install-deps install-deps-mlx clean view-log capture-artifacts
+.PHONY: help run-app run-server test-transcription test-audio-preprocess test-backend-config test-logging-privacy test-noise-eval test-benchmark test-asr-benchmark test-smoke-server test-release-smoke-script test-release-workflow test-user-dictionary test-ending-fidelity test-public-docs test-real-audio-preflight test-real-audio-preflight-unit test-real-audio-capture test-secret-scan typecheck-all test-all check-local build-server build-app build-all install-deps install-deps-mlx clean view-log capture-artifacts
 
 # デフォルトターゲット
 .DEFAULT_GOAL := help
 
-PYTHON := uv run python
+PYTHON := uv run --locked python
 PYTHON_UNITTEST := $(PYTHON) -m unittest
 SERVER_SCRIPT := python/whisper_server.py
 PYTHON_TEST_DIR := tests/python
@@ -31,6 +31,7 @@ help:
 	@echo "  make test-secret-scan - 秘密情報パターン検査を実行"
 	@echo "  make typecheck-all  - MLX依存を含むPython/テスト/ツール全体をTy検査"
 	@echo "  make test-all       - Pythonユニットテストを実行"
+	@echo "  make check-local    - PR・リリース準備用のローカル検証"
 	@echo ""
 	@echo "ビルド:"
 	@echo "  make build-server  - Pythonサーバーバイナリをビルド"
@@ -117,7 +118,6 @@ test-secret-scan:
 	@echo "秘密情報パターン検査を実行中..."
 	$(PYTHON_UNITTEST) $(PYTHON_TEST_DIR)/test_secret_scan.py
 	$(PYTHON) tools/scan_secrets.py
-	$(PYTHON) tools/scan_secrets.py tools/scan_secrets.py $(PYTHON_TEST_DIR)/test_secret_scan.py .github/workflows/secret-scan.yml
 
 typecheck-all:
 	@echo "MLX依存を含むPython/テスト/ツール全体をTy検査中..."
@@ -132,9 +132,17 @@ test-all: test-audio-preprocess test-backend-config test-logging-privacy test-as
 	@echo ""
 	@echo "✓ すべてのテスト完了"
 
+check-local:
+	uv sync --locked --extra mlx --extra dev
+	$(PYTHON) -m py_compile $(SERVER_SCRIPT)
+	uv run --locked ruff check python $(PYTHON_TEST_DIR)
+	uv run --locked ty check python/
+	$(MAKE) test-all
+	cd KotoType && swift test --disable-automatic-resolution
+
 build-server:
 	@echo "Pythonサーバーバイナリをビルド中..."
-	uv run --extra dev pyinstaller packaging/whisper_server-pyinstaller.spec --clean --noconfirm
+	uv run --locked --extra dev pyinstaller packaging/whisper_server-pyinstaller.spec --clean --noconfirm
 
 build-app:
 	@echo "Swiftアプリケーションをビルド中..."

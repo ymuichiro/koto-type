@@ -3,62 +3,55 @@ name: Build and Release
 on:
   push:
     tags:
-      - 'v*'
-  workflow_call:
-    inputs:
-      tag:
-        description: "Release tag name (e.g. v1.0.0.123)"
-        required: true
-        type: string
+      - 'v[0-9]+.[0-9]+.[0-9]+.[0-9]+'
 
 permissions:
   contents: write
 
 jobs:
   build:
+    if: github.event.created && !github.event.deleted
     runs-on: macos-26
-    
+
     steps:
-      - name: Resolve release tag
+      - name: Checkout release commit
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Validate release tag
         id: release_tag
         run: |
-          TAG="${{ inputs.tag || github.ref_name }}"
-          if [ -z "${TAG}" ]; then
-            echo "Release tag is empty."
+          VERSION="$(tr -d '[:space:]' < VERSION)"
+          TAG="${GITHUB_REF_NAME}"
+          VERSION_PATTERN='^[0-9]+\.[0-9]+\.[0-9]+$'
+          TAG_PATTERN='^v[0-9]+\.[0-9]+\.[0-9]+\.[1-9][0-9]*$'
+          if ! [[ "${VERSION}" =~ ${VERSION_PATTERN} && "${TAG}" =~ ${TAG_PATTERN} && "${TAG%.*}" == "v${VERSION}" ]]; then
+            echo "Expected a release tag of the form v<VERSION>.<positive build number> matching VERSION at the tagged commit."
             exit 1
           fi
           echo "tag=${TAG}" >> "${GITHUB_OUTPUT}"
           echo "KOTOTYPE_VERSION=${TAG#v}" >> "${GITHUB_ENV}"
 
-      - name: Checkout
-        uses: actions/checkout@v5
-        with:
-          fetch-depth: 0
-
-      - name: Checkout release ref
-        run: |
-          TAG="${{ steps.release_tag.outputs.tag }}"
-          git fetch --force --tags origin "refs/tags/${TAG}:refs/tags/${TAG}"
-          git checkout --detach "refs/tags/${TAG}"
-      
       - name: Install UV
         run: |
           curl -LsSf https://astral.sh/uv/install.sh | sh
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       
       - name: Setup Python
-        run: |
-          uv venv
-          source .venv/bin/activate
-          uv sync --extra mlx --extra dev
+        run: uv sync --locked --extra mlx --extra dev
 
       - name: Validate Sparkle secrets
+        env:
+          SPARKLE_PUBLIC_ED_KEY: ${{ secrets.SPARKLE_PUBLIC_ED_KEY }}
+          SPARKLE_PRIVATE_ED_KEY: ${{ secrets.SPARKLE_PRIVATE_ED_KEY }}
         run: |
-          if [ -z "${{ secrets.SPARKLE_PUBLIC_ED_KEY }}" ]; then
+          if [ -z "${SPARKLE_PUBLIC_ED_KEY}" ]; then
             echo "Missing SPARKLE_PUBLIC_ED_KEY secret."
             exit 1
           fi
-          if [ -z "${{ secrets.SPARKLE_PRIVATE_ED_KEY }}" ]; then
+          if [ -z "${SPARKLE_PRIVATE_ED_KEY}" ]; then
             echo "Missing SPARKLE_PRIVATE_ED_KEY secret."
             exit 1
           fi
@@ -85,17 +78,10 @@ jobs:
             exit 1
           fi
       
-      - name: Test Python
-        run: |
-          source .venv/bin/activate
-          .venv/bin/python -m py_compile python/whisper_server.py
-          .venv/bin/ruff check python tests/python
-          .venv/bin/ty check python/
-      
       - name: Build Swift App
         run: |
           cd KotoType
-          swift build -c release
+          swift build --disable-automatic-resolution -c release
 
       - name: Build Python Server Binary
         run: |
@@ -212,14 +198,6 @@ jobs:
           KOTOTYPE_SPARKLE_PRIVATE_ED_KEY: ${{ secrets.SPARKLE_PRIVATE_ED_KEY }}
           KOTOTYPE_SPARKLE_DOWNLOAD_URL_PREFIX: https://github.com/${{ github.repository }}/releases/download/${{ steps.release_tag.outputs.tag }}/
         run: |
-          if [ -z "${KOTOTYPE_SPARKLE_PRIVATE_ED_KEY}" ]; then
-            echo "Missing SPARKLE_PRIVATE_ED_KEY secret."
-            exit 1
-          fi
-          if [ -z "${{ secrets.SPARKLE_PUBLIC_ED_KEY }}" ]; then
-            echo "Missing SPARKLE_PUBLIC_ED_KEY secret."
-            exit 1
-          fi
           cd KotoType
           ./scripts/generate_appcast.sh
 
@@ -268,42 +246,32 @@ jobs:
 
       - name: Verify release outputs
         run: |
-          shopt -s nullglob
-          dmg_files=(KotoType/*.dmg)
-          zip_files=(KotoType/*.zip)
-          appcast_files=(KotoType/appcast.xml)
-          if [ ${#dmg_files[@]} -eq 0 ]; then
-            echo "No DMG files were generated."
-            exit 1
-          fi
-          if [ ${#zip_files[@]} -eq 0 ]; then
-            echo "No ZIP files were generated."
-            exit 1
-          fi
-          if [ ${#appcast_files[@]} -eq 0 ]; then
-            echo "appcast.xml was not generated."
-            exit 1
-          fi
-          files=("${dmg_files[@]}" "${zip_files[@]}" "${appcast_files[@]}")
-          printf 'Generated release files:\n%s\n' "${files[@]}"
+          for file in "KotoType/KotoType-${KOTOTYPE_VERSION}.dmg" "KotoType/KotoType-${KOTOTYPE_VERSION}.zip" KotoType/appcast.xml; do
+            if [ ! -s "${file}" ]; then
+              echo "Missing or empty release file: ${file}"
+              exit 1
+            fi
+          done
       
       - name: Upload release artifacts
         uses: actions/upload-artifact@v6
         with:
           name: KotoType-release-assets-${{ steps.release_tag.outputs.tag }}
           path: |
-            KotoType/*.dmg
-            KotoType/*.zip
+            KotoType/KotoType-${{ env.KOTOTYPE_VERSION }}.dmg
+            KotoType/KotoType-${{ env.KOTOTYPE_VERSION }}.zip
             KotoType/appcast.xml
+          if-no-files-found: error
       
       - name: Create Release
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ steps.release_tag.outputs.tag }}
           files: |
-            KotoType/*.dmg
-            KotoType/*.zip
+            KotoType/KotoType-${{ env.KOTOTYPE_VERSION }}.dmg
+            KotoType/KotoType-${{ env.KOTOTYPE_VERSION }}.zip
             KotoType/appcast.xml
+          fail_on_unmatched_files: true
           draft: false
           prerelease: false
           generate_release_notes: true

@@ -90,7 +90,29 @@ PY
   "${ZIP_SIGNATURE}"
 ```
 
-## 6. CI/Release Notes
-- `.github/workflows/release.yml` already enforces required secrets.
-- The workflow now publishes `.dmg`, `.zip`, and `appcast.xml`.
-- Release is invalid if `appcast.xml` is not regenerated.
+## 6. Release From a Tag
+
+From a clean checkout of the approved commit on `main`, run `make check-local`.
+Record the tested SHA, macOS version, commands, and results before tagging.
+Choose an unused tag `v<VERSION>.<build>` whose prefix matches `VERSION` in that
+commit. Increase the build number for successive releases of the same version.
+For example, after `v1.0.0.104`, the next `1.0.0` release could use `v1.0.0.105`.
+
+With `tag` set to the approved tag and `commit` set to the tested SHA, push that tag:
+
+```bash
+git tag -a "$tag" -m "KotoType ${tag#v}" "$commit"
+git push origin "refs/tags/$tag"
+```
+
+**Build and Release** checks out the commit from the new tag's push event,
+builds with the locked dependencies, and transcribes a short sample through
+the standalone and bundled backends. Before publication it checks the Sparkle
+key pair, the key embedded in the app, and the appcast and ZIP signatures. The
+release contains the DMG, update ZIP, and `appcast.xml`.
+
+Once the release completes, check the three published assets and their SHA-256
+digests in GitHub, and confirm that the `releases/latest/download/appcast.xml`
+feed points to the new ZIP. Run **Verify Release Assets** manually to repeat the
+Sparkle checks against the published assets. For public-site changes, dispatch
+**Deploy GitHub Pages** separately from `main`.

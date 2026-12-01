@@ -159,9 +159,9 @@ text = " ".join([segment.text for segment in segments])
 ## Release Design
 
 - Manage distribution version with `VERSION` file
-- Pushing to `main` automatically creates tag in format `v<VERSION>.<run_number>`
-- Tag push triggers GitHub Actions to build `.app/.dmg`
-- Attach `.dmg` to tag Release as distribution installer
+- Validate the release commit locally and explicitly push a new `v<VERSION>.<build>` tag
+- The tag triggers GitHub Actions to build and smoke-test the app on macOS 26
+- Publish the DMG, Sparkle update ZIP, and signed appcast as assets of the tagged GitHub Release
 - Avoid GPL risk by not bundling FFmpeg, validate system `ffmpeg` in initial setup
 
 ## Design Principles for Simplicity

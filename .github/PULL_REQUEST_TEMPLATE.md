@@ -23,7 +23,7 @@ Please delete options that are not relevant.
 
 ## Testing
 
-Describe the tests that you ran to verify your changes.
+Record the commit tested (`git rev-parse HEAD`), macOS version, and the result of `make check-local`. List additional checks and results below.
 
 - [ ] Unit tests pass
 - [ ] Integration tests pass

@@ -12,21 +12,35 @@ WORKFLOW_PATH = (
 )
 
 RELEASE_WORKFLOW_PATH = (
-    Path(__file__).resolve().parents[2]
-    / ".github"
-    / "workflows"
-    / "release.yml"
+    Path(__file__).resolve().parents[2] / ".github" / "workflows" / "release.yml"
 )
 
 BENCHMARK_WORKFLOW_PATH = (
-    Path(__file__).resolve().parents[2]
-    / ".github"
-    / "workflows"
-    / "benchmark.yml"
+    Path(__file__).resolve().parents[2] / ".github" / "workflows" / "benchmark.yml"
 )
 
 
 class VerifyReleaseAssetsWorkflowTests(unittest.TestCase):
+    def test_only_new_release_tags_can_start_the_release_build(self) -> None:
+        workflow = RELEASE_WORKFLOW_PATH.read_text(encoding="utf-8")
+        triggers = workflow.split("\npermissions:", 1)[0]
+
+        self.assertIn(
+            "  push:\n    tags:\n      - 'v[0-9]+.[0-9]+.[0-9]+.[0-9]+'", triggers
+        )
+        for invalid_trigger in (
+            "branches:",
+            "pull_request:",
+            "workflow_call:",
+            "workflow_dispatch:",
+        ):
+            self.assertNotIn(invalid_trigger, triggers)
+        self.assertIn("if: github.event.created && !github.event.deleted", workflow)
+        self.assertIn("ref: ${{ github.sha }}", workflow)
+        self.assertFalse(
+            RELEASE_WORKFLOW_PATH.with_name("main-tag-release.yml").exists()
+        )
+
     def test_checks_out_the_resolved_release_tag(self) -> None:
         workflow = WORKFLOW_PATH.read_text(encoding="utf-8")
         resolve_start = workflow.index("- name: Resolve target release tag")
@@ -42,12 +56,18 @@ class VerifyReleaseAssetsWorkflowTests(unittest.TestCase):
         workflow = RELEASE_WORKFLOW_PATH.read_text(encoding="utf-8")
         prepare_start = workflow.index("- name: Prepare CPU model for release smoke")
         binary_smoke_start = workflow.index("- name: Smoke Test Python Server Binary")
-        bundle_smoke_start = workflow.index("- name: Verify bundled whisper_server binary")
+        bundle_smoke_start = workflow.index(
+            "- name: Verify bundled whisper_server binary"
+        )
 
         self.assertLess(prepare_start, binary_smoke_start)
         self.assertLess(binary_smoke_start, bundle_smoke_start)
-        self.assertIn("DEFAULT_CPU_MODEL_ID", workflow[prepare_start:binary_smoke_start])
-        self.assertIn("utils.download_model", workflow[prepare_start:binary_smoke_start])
+        self.assertIn(
+            "DEFAULT_CPU_MODEL_ID", workflow[prepare_start:binary_smoke_start]
+        )
+        self.assertIn(
+            "utils.download_model", workflow[prepare_start:binary_smoke_start]
+        )
         self.assertEqual(
             workflow.count(
                 "KOTOTYPE_CPU_MODEL_DIR: ${{ runner.temp }}/koto-type-cpu-model"
@@ -61,7 +81,7 @@ class VerifyReleaseAssetsWorkflowTests(unittest.TestCase):
         benchmark_start = workflow.index("- name: Run benchmark")
         install_step = workflow[install_start:benchmark_start]
 
-        self.assertIn("uv sync --extra mlx --extra dev", install_step)
+        self.assertIn("uv sync --locked --extra mlx --extra dev", install_step)
         self.assertIn("brew install ffmpeg", install_step)
 
 
