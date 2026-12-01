@@ -77,7 +77,7 @@ Use the regular recording hotkey for transcription; it does not replace translat
 ### Compatibility
 
 - The official packaged release is built and validated for **macOS 26 or later**.
-- macOS 14 and 15 **may work through the CPU-only path**. This path is tested separately in CI, but it is not an official release target and is not guaranteed.
+- macOS 14 and 15 **may work through the CPU-only path**. These versions are outside official release support.
 - macOS 13 remains a Swift source deployment target only; it is not a supported target for the current packaged runtime dependencies.
 
 ### Install FFmpeg (Required)
@@ -109,7 +109,7 @@ sudo port install ffmpeg
 - Python 3.13
 - [uv](https://github.com/astral-sh/uv) package manager
 
-> **Compatibility note:** The current release is built and validated on macOS 26 or later. macOS 14 and 15 may work through the CPU-only path, and that path is tested separately in CI, but it is not part of the official release support and is not guaranteed. The Swift package declares macOS 13 as its source-level deployment target, but that does not guarantee compatibility of the packaged runtime dependencies.
+> **Compatibility note:** The current release is built and validated on macOS 26 or later. The CPU-only path for macOS 14 and 15 can be checked separately with `bash scripts/check_cpu_only.sh`. The Swift package declares macOS 13 as its source-level deployment target. Packaged runtime compatibility depends on the included dependencies.
 
 #### Installation Steps
 
@@ -360,6 +360,27 @@ koto-type/
 
 ## Testing
 
+Run local validation from the commit you intend to submit or release. Record the Git
+commit, macOS version, commands, and results in the PR or release record.
+
+```bash
+git rev-parse HEAD
+sw_vers -productVersion
+make check-local
+```
+
+`make check-local` restores locked dependencies, compiles the Python entry point,
+runs Ruff and Ty, runs the Python tests and tracked-file secret scan, and runs the
+Swift tests against `Package.resolved`.
+
+For CPU-only compatibility on a Mac running macOS 14 or 15, run
+`bash scripts/check_cpu_only.sh` in a separate checkout. The script resets that
+checkout's `.venv` to CPU-only dependencies, runs the Python suite, builds the
+backend, and runs its healthcheck. **CPU-only Compatibility** can also be run
+manually on the macOS 15 GitHub-hosted runner. macOS 14 uses the local procedure.
+Run benchmarks on an Apple Silicon Mac with `make test-benchmark`, or dispatch
+**Transcription Benchmark** when a GitHub-hosted macOS 15 reference is needed.
+
 ### Using Makefile (Recommended)
 
 ```bash
@@ -375,7 +396,7 @@ make test-benchmark
 # Compare two benchmark result files; exits non-zero on any regression
 make check-benchmark BASELINE=path/to/baseline.json CANDIDATE=path/to/candidate.json
 
-# Run all tests
+# Run the Python test suite and secret scan
 make test-all
 ```
 
@@ -499,16 +520,16 @@ cd KotoType
 
 ## Release Process
 
-- Pushing to `main` branch triggers GitHub Actions to create a tag in format `v<VERSION>.<run_number>`
-- Tag push triggers `.github/workflows/release.yml` to build `.dmg` / `.zip` / `appcast.xml`
-- Generated artifacts are automatically attached to the GitHub Release
-- `appcast.xml` must be regenerated for every release (Sparkle update feed)
-- Required GitHub secrets for Sparkle signing:
-  - `SPARKLE_PUBLIC_ED_KEY` (embedded in app bundle)
-  - `SPARKLE_PRIVATE_ED_KEY` (used only in CI for appcast/update signing)
-- Release DMG does not include FFmpeg, so the initial setup requires system `ffmpeg`
+After validating and approving the release commit on `main`, create and push a new
+tag in the form `v<VERSION>.<build>` using the [Sparkle release runbook](docs/operations/sparkle-release-runbook.md).
+The tag starts **Build and Release**, which builds the macOS app, runs packaged
+backend smoke tests, and publishes the DMG, update ZIP, and signed `appcast.xml`
+after their checks pass. Sparkle signing requires the `SPARKLE_PUBLIC_ED_KEY` and
+`SPARKLE_PRIVATE_ED_KEY` GitHub secrets. Update `VERSION` to change the base version.
 
-Update the `VERSION` file to reflect in future tags and distribution versions.
+For changes to the public site under `docs/`, run **Deploy GitHub Pages** manually
+with `main` selected after the changes are merged. Sparkle reads the appcast from
+GitHub Releases. The DMG requires system `ffmpeg` during initial setup.
 
 ### About PyInstaller
 

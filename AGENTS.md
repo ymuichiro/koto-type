@@ -10,6 +10,9 @@ KotoType is a macOS speech-to-text application with:
 
 ## Build, Test, and Lint Commands
 
+Use `make check-local` before submitting a PR or approving a release commit.
+Record the tested Git commit, macOS version, commands, and results in the PR or release record.
+
 ### Python
 
 ```bash
@@ -42,6 +45,7 @@ make run-app         # Run Swift application
 
 ### Release Requirements (Sparkle)
 
+- After release approval, explicitly push a new `v<VERSION>.<build>` tag on the verified `main` commit. Follow `docs/operations/sparkle-release-runbook.md`.
 - Every release must update and publish `appcast.xml` together with release artifacts (`.dmg` and update `.zip`)
 - `appcast.xml` is the source of truth for Sparkle update discovery; do not ship a release without refreshing it
 - Keep Sparkle signing keys out of git and provide them via secure local keychain / CI secrets

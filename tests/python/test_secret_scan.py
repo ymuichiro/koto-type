@@ -6,16 +6,12 @@ from tools.scan_secrets import display_path, scan_bytes, scan_paths
 
 
 class SecretScanTests(unittest.TestCase):
-    def test_workflow_scans_on_push_and_pull_request_with_read_only_permissions(self):
+    def test_local_validation_scans_tracked_files(self) -> None:
         project_root = Path(__file__).resolve().parents[2]
-        workflow = (project_root / ".github" / "workflows" / "secret-scan.yml").read_text(
-            encoding="utf-8"
-        )
+        makefile = (project_root / "Makefile").read_text(encoding="utf-8")
 
-        self.assertIn("  push:\n", workflow)
-        self.assertIn("  pull_request:\n", workflow)
-        self.assertIn("contents: read", workflow)
-        self.assertIn("run: python3 tools/scan_secrets.py", workflow)
+        self.assertRegex(makefile, r"(?m)^test-all: .*\btest-secret-scan\b")
+        self.assertRegex(makefile, r"(?m)^\t\$\(PYTHON\) tools/scan_secrets\.py$")
 
     def test_detects_high_confidence_credentials_without_returning_values(self):
         fake_token = b"hf_" + b"A" * 34
